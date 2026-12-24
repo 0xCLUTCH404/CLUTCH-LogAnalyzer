@@ -1,22 +1,20 @@
 import argparse
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from datetime import datetime, timezone
 from pathlib import Path
 
 LEVEL = re.compile(r'\b(CRITICAL|ERROR|WARN(?:ING)?|INFO|DEBUG)\b', re.I)
+TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:[0-5]\d)", re.ASCII)
 
 def analyze(text):
     return dict(Counter(m.group(1).upper().replace('WARNING','WARN') for m in LEVEL.finditer(text)))
 
-def analyze_file(path: Path, input_format: str = "text") -> dict[str, int]:
-    counts = Counter()
-    errors = "strict" if input_format == "jsonl" else "replace"
-    with Path(path).open(encoding="utf-8", errors=errors) as stream:
+def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
+    with Path(path).open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, start=1):
-            if input_format == "text":
-                counts.update(analyze(line))
-                continue
             if not line.strip():
                 continue
             try:
@@ -26,8 +24,37 @@ def analyze_file(path: Path, input_format: str = "text") -> dict[str, int]:
             level = event.get("level") if isinstance(event, dict) else None
             if not isinstance(level, str) or LEVEL.fullmatch(level) is None:
                 raise ValueError(f"line {line_number}: missing or unsupported level")
-            counts[level.upper().replace("WARNING", "WARN")] += 1
+            yield line_number, level.upper().replace("WARNING", "WARN"), event
+
+
+def analyze_file(path: Path, input_format: str = "text") -> dict[str, int]:
+    if input_format == "jsonl":
+        return dict(Counter(level for _, level, _ in json_events(path)))
+    counts = Counter()
+    with Path(path).open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            counts.update(analyze(line))
     return dict(counts)
+
+
+def hour_counts(path: Path, minimum: int) -> list[dict]:
+    buckets: dict[str, Counter[str]] = defaultdict(Counter)
+    for line_number, level, event in json_events(path):
+        timestamp = event.get("timestamp")
+        if not isinstance(timestamp, str) or TIMESTAMP.fullmatch(timestamp) is None:
+            raise ValueError(f"line {line_number}: expected an ISO 8601 timestamp with timezone")
+        try:
+            utc = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(f"line {line_number}: invalid timestamp") from exc
+        hour = utc.replace(minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
+        buckets[hour][level] += 1
+    result = []
+    for hour, counts in sorted(buckets.items()):
+        filtered = {level: count for level, count in sorted(counts.items()) if count >= minimum}
+        if filtered:
+            result.append({"hour": hour, "counts": filtered})
+    return result
 
 def main():
     parser = argparse.ArgumentParser(description='Summarize local log severity markers.')
@@ -35,16 +62,23 @@ def main():
     parser.add_argument('--min-count', type=int, default=1)
     parser.add_argument('--format', choices=('text', 'jsonl'), default='text',
                         help='Input format (default: text)')
+    parser.add_argument("--by-hour", action="store_true", help="Group JSON Lines severity counts into UTC hours")
     args = parser.parse_args()
     if args.min_count < 1:
         parser.error('minimum count must be positive')
+    if args.by_hour and args.format != "jsonl":
+        parser.error("--by-hour requires --format jsonl")
     try:
-        counts = analyze_file(args.file, args.format)
+        if args.by_hour:
+            report = {"hours": hour_counts(args.file, args.min_count)}
+        else:
+            counts = analyze_file(args.file, args.format)
+            report = {key: value for key, value in counts.items() if value >= args.min_count}
     except ValueError as exc:
         parser.exit(2, f'{exc}\n')
     except OSError as exc:
         parser.exit(1, f'{exc}\n')
-    print(json.dumps({k:v for k,v in counts.items() if v >= args.min_count}, indent=2))
+    print(json.dumps(report, indent=2))
 
 if __name__ == '__main__':
     main()
