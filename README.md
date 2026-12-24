@@ -1,10 +1,10 @@
 # CLUTCH-LogAnalyzer
 
-### English · When did the errors appear?
+### 🇬🇧 English · When did the errors appear?
 
 For a quick overview, count entries by severity. If the file contains one JSON event per line and each event has a timestamp, group the counts by UTC hour to see when the errors clustered.
 
-### French · Lire un journal de deux façons
+### 🇫🇷 French · Lire un journal de deux façons
 
 - **Vue d’ensemble** — combien d’entrées INFO, WARN ou ERROR ?
 - **Vue horaire** — à quelles heures UTC ces événements se concentrent-ils ? Cette vue utilise les dates des événements JSON Lines.
