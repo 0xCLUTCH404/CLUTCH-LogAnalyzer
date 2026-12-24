@@ -1,12 +1,13 @@
 # CLUTCH-LogAnalyzer
 
-## English
+### English · When did the errors appear?
 
-A tool that reads local logs and counts events by level, such as information, warning or error. With JSON Lines logs, it can also group events by hour in UTC.
+For a quick overview, count entries by severity. If the file contains one JSON event per line and each event has a timestamp, group the counts by UTC hour to see when the errors clustered.
 
-## French
+### French · Lire un journal de deux façons
 
-Un outil qui lit des journaux locaux et compte les événements par niveau, par exemple information, avertissement ou erreur. Avec les journaux au format JSON Lines, il peut aussi les regrouper par heure en UTC.
+- **Vue d’ensemble** — combien d’entrées INFO, WARN ou ERROR ?
+- **Vue horaire** — à quelles heures UTC ces événements se concentrent-ils ? Cette vue utilise les dates des événements JSON Lines.
 
 ## Usage
 ```sh
