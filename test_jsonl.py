@@ -1,0 +1,56 @@
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from main import analyze_file
+
+
+class JsonLinesTests(unittest.TestCase):
+    def test_counts_only_the_top_level_severity(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "events.jsonl"
+            log.write_text(
+                '{"level":"warning","message":"ERROR DEBUG"}\n'
+                '\n'
+                '{"level":"WARN","context":{"level":"CRITICAL"}}\n'
+                '{"level":"Info","message":"INFO INFO"}\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(analyze_file(log, "jsonl"), {"WARN": 2, "INFO": 1})
+            self.assertEqual(analyze_file(log)["CRITICAL"], 1)
+
+    def test_invalid_records_fail_without_partial_output(self) -> None:
+        script = Path(__file__).with_name("main.py")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "events.jsonl"
+            for record in ('{"level":', '[]', '{"message":"ERROR"}', '{"level":"trace"}'):
+                with self.subTest(record=record):
+                    log.write_text(f'{{"level":"INFO"}}\n{record}\n', encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(script), str(log), "--format", "jsonl"],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("line 2", result.stderr)
+
+    def test_cli_applies_minimum_to_json_lines(self) -> None:
+        script = Path(__file__).with_name("main.py")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "events.jsonl"
+            log.write_text(
+                '{"level":"INFO"}\n{"level":"ERROR"}\n{"level":"ERROR"}\n',
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, str(script), str(log), "--format", "jsonl", "--min-count", "2"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), '{\n  "ERROR": 2\n}')
