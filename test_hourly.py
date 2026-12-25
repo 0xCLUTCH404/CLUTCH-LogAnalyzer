@@ -24,6 +24,14 @@ class HourlyTests(unittest.TestCase):
                 {"hour": "2026-01-02T02:00:00Z", "counts": {"WARN": 2}},
                 {"hour": "2026-01-02T03:00:00Z", "counts": {"ERROR": 2}},
             ])
+            result = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("main.py")), str(path),
+                 "--format", "jsonl", "--by-hour", "--level", "warning", "--level", "critical"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(result.stdout), {"hours": [
+                {"hour": "2026-01-02T02:00:00Z", "counts": {"WARN": 2}},
+            ]})
 
     def test_invalid_timestamps_report_line_number_without_partial_output(self) -> None:
         script = Path(__file__).with_name("main.py")

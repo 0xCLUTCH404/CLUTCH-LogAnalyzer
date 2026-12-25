@@ -14,6 +14,7 @@ For a quick overview, count entries by severity. If the file contains one JSON e
 python main.py sample.log
 python main.py events.jsonl --format jsonl --min-count 2
 python main.py events.jsonl --format jsonl --by-hour
+python main.py events.jsonl --format jsonl --by-hour --level ERROR --level CRITICAL
 ```
 
 Python 3.10 or later. The default text mode counts severity markers anywhere
