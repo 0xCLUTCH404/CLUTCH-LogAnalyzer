@@ -37,7 +37,7 @@ def analyze_file(path: Path, input_format: str = "text") -> dict[str, int]:
     return dict(counts)
 
 
-def hour_counts(path: Path, minimum: int) -> list[dict]:
+def hour_counts(path: Path, minimum: int, levels: set[str] | None = None) -> list[dict]:
     buckets: dict[str, Counter[str]] = defaultdict(Counter)
     for line_number, level, event in json_events(path):
         timestamp = event.get("timestamp")
@@ -47,6 +47,8 @@ def hour_counts(path: Path, minimum: int) -> list[dict]:
             utc = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(timezone.utc)
         except (ValueError, OverflowError) as exc:
             raise ValueError(f"line {line_number}: invalid timestamp") from exc
+        if levels and level not in levels:
+            continue
         hour = utc.replace(minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
         buckets[hour][level] += 1
     result = []
@@ -63,17 +65,22 @@ def main():
     parser.add_argument('--format', choices=('text', 'jsonl'), default='text',
                         help='Input format (default: text)')
     parser.add_argument("--by-hour", action="store_true", help="Group JSON Lines severity counts into UTC hours")
+    parser.add_argument("--level", action="append", type=str.upper,
+                        choices=("DEBUG", "INFO", "WARN", "WARNING", "ERROR", "CRITICAL"),
+                        help="Include this severity. Repeat to include multiple severities.")
     args = parser.parse_args()
     if args.min_count < 1:
         parser.error('minimum count must be positive')
     if args.by_hour and args.format != "jsonl":
         parser.error("--by-hour requires --format jsonl")
+    levels = {"WARN" if level == "WARNING" else level for level in args.level or []}
     try:
         if args.by_hour:
-            report = {"hours": hour_counts(args.file, args.min_count)}
+            report = {"hours": hour_counts(args.file, args.min_count, levels)}
         else:
             counts = analyze_file(args.file, args.format)
-            report = {key: value for key, value in counts.items() if value >= args.min_count}
+            report = {key: value for key, value in counts.items()
+                      if value >= args.min_count and (not levels or key in levels)}
     except ValueError as exc:
         parser.exit(2, f'{exc}\n')
     except OSError as exc:
