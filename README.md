@@ -20,7 +20,8 @@ python main.py events.jsonl --format jsonl --by-hour --level ERROR --level CRITI
 Python 3.10 or later. The default text mode counts severity markers anywhere
 in the log. JSON Lines mode reads one object per nonblank UTF-8 line and
 counts only its top-level `level` field. Supported levels are `DEBUG`, `INFO`,
-`WARN`, `WARNING`, `ERROR` and `CRITICAL`, regardless of case.
+`WARN`, `WARNING`, `ERROR` and `CRITICAL`, regardless of case. Objects with
+duplicate field names are rejected so a later value cannot silently replace one.
 
 Malformed input exits with status 2 and produces no partial report. I/O errors
 exit with status 1. Run the tests with `python -m unittest -v`.

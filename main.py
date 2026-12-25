@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 LEVEL = re.compile(r'\b(CRITICAL|ERROR|WARN(?:ING)?|INFO|DEBUG)\b', re.I)
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:[0-5]\d)", re.ASCII)
@@ -12,15 +13,28 @@ TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\
 def analyze(text):
     return dict(Counter(m.group(1).upper().replace('WARNING','WARN') for m in LEVEL.finditer(text)))
 
+
+def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError("duplicate JSON field name")
+        fields[key] = value
+    return fields
+
+
 def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
     with Path(path).open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, start=1):
             if not line.strip():
                 continue
             try:
-                event = json.loads(line)
+                event = json.loads(line, object_pairs_hook=unique_fields)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"line {line_number}: invalid JSON") from exc
+            except ValueError as exc:
+                # Avoid printing arbitrary content from the log.
+                raise ValueError(f"line {line_number}: invalid or ambiguous JSON object") from exc
             level = event.get("level") if isinstance(event, dict) else None
             if not isinstance(level, str) or LEVEL.fullmatch(level) is None:
                 raise ValueError(f"line {line_number}: missing or unsupported level")
