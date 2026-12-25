@@ -26,7 +26,7 @@ class JsonLinesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "events.jsonl"
             for record in ('{"level":', '[]', '{"message":"ERROR"}', '{"level":"trace"}',
-                           '{"level":"ERROR","level":"INFO"}'):
+                           '{"level":"ERROR","level":"INFO"}', '{"level":"\u0130NFO"}'):
                 with self.subTest(record=record):
                     log.write_text(f'{{"level":"INFO"}}\n{record}\n', encoding="utf-8")
                     result = subprocess.run(

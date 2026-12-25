@@ -36,7 +36,7 @@ def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
                 # Avoid printing arbitrary content from the log.
                 raise ValueError(f"line {line_number}: invalid or ambiguous JSON object") from exc
             level = event.get("level") if isinstance(event, dict) else None
-            if not isinstance(level, str) or LEVEL.fullmatch(level) is None:
+            if not isinstance(level, str) or not level.isascii() or LEVEL.fullmatch(level) is None:
                 raise ValueError(f"line {line_number}: missing or unsupported level")
             yield line_number, level.upper().replace("WARNING", "WARN"), event
 
