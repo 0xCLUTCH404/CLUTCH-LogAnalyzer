@@ -44,7 +44,15 @@ def hour_counts(path: Path, minimum: int, levels: set[str] | None = None) -> lis
         if not isinstance(timestamp, str) or TIMESTAMP.fullmatch(timestamp) is None:
             raise ValueError(f"line {line_number}: expected an ISO 8601 timestamp with timezone")
         try:
-            utc = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+            normalized = timestamp.replace("Z", "+00:00")
+            # Python 3.10 accepts exactly three or six fractional digits.
+            # Normalize to microseconds; truncation cannot change the hour.
+            normalized = re.sub(
+                r"\.([0-9]+)(?=[+-])",
+                lambda match: "." + match.group(1)[:6].ljust(6, "0"),
+                normalized,
+            )
+            utc = datetime.fromisoformat(normalized).astimezone(timezone.utc)
         except (ValueError, OverflowError) as exc:
             raise ValueError(f"line {line_number}: invalid timestamp") from exc
         if levels and level not in levels:

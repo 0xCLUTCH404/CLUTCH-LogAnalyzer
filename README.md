@@ -30,3 +30,9 @@ Hourly reports require a timezone-aware timestamp field such as
 The minimum count applies to each severity independently within each hour.
 
 — **CLUTCH0x**
+
+## Documentation and contributing
+
+- [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+- [CI runs](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/actions)

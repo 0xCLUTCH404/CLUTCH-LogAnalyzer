@@ -49,3 +49,14 @@ class HourlyTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 2)
                     self.assertIn("line 2", result.stderr)
                     self.assertEqual(result.stdout, "")
+
+    def test_fractional_seconds_with_different_precisions(self) -> None:
+        fractions = ("1", "32", "123", "1234", "12345", "123456", "1234567")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "events.jsonl"
+            events = [{"timestamp": f"2026-01-02T03:59:59.{value}Z", "level": "INFO"}
+                      for value in fractions]
+            path.write_text("\n".join(map(json.dumps, events)), encoding="utf-8")
+            self.assertEqual(hour_counts(path, 1), [
+                {"hour": "2026-01-02T03:00:00Z", "counts": {"INFO": len(fractions)}},
+            ])
