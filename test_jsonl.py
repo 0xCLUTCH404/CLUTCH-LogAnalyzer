@@ -61,6 +61,16 @@ class JsonLinesTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "line 2: JSON is nested too deeply"):
                     analyze_file(log, "jsonl")
 
+    def test_nonstandard_json_constants_report_the_record_line(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "events.jsonl"
+            for constant in ("NaN", "Infinity", "-Infinity"):
+                with self.subTest(constant=constant):
+                    log.write_text('{"level":"INFO"}\n{"level":"WARN","value":' + constant + '}\n',
+                                   encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "line 2: invalid"):
+                        analyze_file(log, "jsonl")
+
     def test_cli_applies_minimum_to_json_lines(self) -> None:
         script = Path(__file__).with_name("main.py")
         with tempfile.TemporaryDirectory() as directory:
