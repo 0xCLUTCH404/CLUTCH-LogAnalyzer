@@ -30,6 +30,8 @@ def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
                 continue
             try:
                 event = json.loads(line, object_pairs_hook=unique_fields)
+            except RecursionError as exc:
+                raise ValueError(f"line {line_number}: JSON is nested too deeply") from exc
             except json.JSONDecodeError as exc:
                 raise ValueError(f"line {line_number}: invalid JSON") from exc
             except ValueError as exc:
