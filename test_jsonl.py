@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from main import analyze_file, hour_counts
 
@@ -51,6 +52,14 @@ class JsonLinesTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 2)
                     self.assertEqual(result.stdout, "")
                     self.assertIn("line 2", result.stderr)
+
+    def test_json_recursion_error_includes_line_number(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "events.jsonl"
+            log.write_text('\n{"level":"INFO"}\n', encoding="utf-8")
+            with patch("main.json.loads", side_effect=RecursionError):
+                with self.assertRaisesRegex(ValueError, "line 2: JSON is nested too deeply"):
+                    analyze_file(log, "jsonl")
 
     def test_cli_applies_minimum_to_json_lines(self) -> None:
         script = Path(__file__).with_name("main.py")
