@@ -23,13 +23,17 @@ def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return fields
 
 
+def reject_json_constant(_: str) -> None:
+    raise ValueError("nonstandard JSON constant")
+
+
 def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
     with Path(path).open(encoding="utf-8-sig") as stream:
         for line_number, line in enumerate(stream, start=1):
             if not line.strip():
                 continue
             try:
-                event = json.loads(line, object_pairs_hook=unique_fields)
+                event = json.loads(line, object_pairs_hook=unique_fields, parse_constant=reject_json_constant)
             except RecursionError as exc:
                 raise ValueError(f"line {line_number}: JSON is nested too deeply") from exc
             except json.JSONDecodeError as exc:
