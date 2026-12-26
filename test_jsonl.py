@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import analyze_file
+from main import analyze_file, hour_counts
 
 
 class JsonLinesTests(unittest.TestCase):
@@ -20,6 +20,19 @@ class JsonLinesTests(unittest.TestCase):
             )
             self.assertEqual(analyze_file(log, "jsonl"), {"WARN": 2, "INFO": 1})
             self.assertEqual(analyze_file(log)["CRITICAL"], 1)
+
+    def test_utf8_bom_is_accepted_only_at_the_start_of_the_file(self) -> None:
+        event = '{"level":"INFO","timestamp":"2026-12-25T01:02:03Z"}'
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "events.jsonl"
+            log.write_text(event + "\n", encoding="utf-8-sig")
+            self.assertEqual(analyze_file(log, "jsonl"), {"INFO": 1})
+            self.assertEqual(hour_counts(log, 1), [
+                {"hour": "2026-12-25T01:00:00Z", "counts": {"INFO": 1}},
+            ])
+            log.write_text(event + "\n\ufeff" + event + "\n", encoding="utf-8-sig")
+            with self.assertRaisesRegex(ValueError, "line 2"):
+                analyze_file(log, "jsonl")
 
     def test_invalid_records_fail_without_partial_output(self) -> None:
         script = Path(__file__).with_name("main.py")

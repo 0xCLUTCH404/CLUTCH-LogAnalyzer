@@ -24,7 +24,7 @@ def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
-    with Path(path).open(encoding="utf-8") as stream:
+    with Path(path).open(encoding="utf-8-sig") as stream:
         for line_number, line in enumerate(stream, start=1):
             if not line.strip():
                 continue
