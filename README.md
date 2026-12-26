@@ -18,7 +18,8 @@ python main.py events.jsonl --format jsonl --by-hour --level ERROR --level CRITI
 ```
 
 Python 3.10 or later. The default text mode counts severity markers anywhere
-in the log. JSON Lines mode reads one object per nonblank UTF-8 line and
+in the log. JSON Lines mode reads one object per nonblank UTF-8 line (with an optional
+byte-order mark at the start of the file) and
 counts only its top-level `level` field. Supported levels are `DEBUG`, `INFO`,
 `WARN`, `WARNING`, `ERROR` and `CRITICAL`, with ASCII case-insensitive spelling. Objects with
 duplicate field names are rejected so a later value cannot silently replace one.
