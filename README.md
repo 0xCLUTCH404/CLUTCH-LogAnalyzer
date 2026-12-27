@@ -44,3 +44,8 @@ The minimum count applies to each severity independently within each hour.
 - [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 - [CI runs](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/actions)
+
+
+## Windows Desktop Preview
+
+![CLUTCH-LogAnalyzer Windows interface](docs/screenshots/CLUTCH-LogAnalyzer.webp)
