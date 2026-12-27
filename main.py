@@ -28,8 +28,11 @@ def reject_json_constant(_: str) -> None:
 
 
 def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
-    with Path(path).open(encoding="utf-8-sig") as stream:
+    # Keep undecodable bytes on their original line even if the stream reads ahead.
+    with Path(path).open(encoding="utf-8-sig", errors="surrogateescape") as stream:
         for line_number, line in enumerate(stream, start=1):
+            if re.search(r"[\udc80-\udcff]", line):
+                raise ValueError(f"line {line_number}: invalid UTF-8")
             if not line.strip():
                 continue
             try:
