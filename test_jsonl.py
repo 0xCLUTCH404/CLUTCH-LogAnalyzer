@@ -53,6 +53,13 @@ class JsonLinesTests(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertIn("line 2", result.stderr)
 
+    def test_invalid_utf8_reports_the_record_line(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "events.jsonl"
+            log.write_bytes(b'{"level":"INFO"}\r\n{"level":"WARN","message":"\xff"}\r\n')
+            with self.assertRaisesRegex(ValueError, "line 2: invalid UTF-8"):
+                analyze_file(log, "jsonl")
+
     def test_json_recursion_error_includes_line_number(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "events.jsonl"
