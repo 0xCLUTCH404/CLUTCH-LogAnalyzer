@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-LEVEL = re.compile(r'\b(CRITICAL|ERROR|WARN(?:ING)?|INFO|DEBUG)\b', re.I)
+LEVEL = re.compile(r'\b((?ai:CRITICAL|ERROR|WARN(?:ING)?|INFO|DEBUG))\b')
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:[0-5]\d)", re.ASCII)
 
 def analyze(text):
