@@ -1,5 +1,11 @@
 # CLUTCH-LogAnalyzer
 
+## Windows desktop
+
+Download and extract the repository, then double-click `Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
+
+To build locally, run `Build-Windows.cmd` (installs PyInstaller 6.14.2 and creates `dist/CLUTCH-LogAnalyzer.exe`). The [Windows Actions workflow](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/actions/workflows/desktop-windows.yml) is intended to build a downloadable executable artifact; check its status before downloading. Review reports before sharing.
+
 ### 🇬🇧 English · When did the errors appear?
 
 For a quick overview, count entries by severity. If the file contains one JSON event per line and each event has a timestamp, group the counts by UTC hour to see when the errors clustered.
