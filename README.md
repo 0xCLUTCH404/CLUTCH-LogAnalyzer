@@ -49,3 +49,5 @@ The minimum count applies to each severity independently within each hour.
 ## Windows Desktop Preview
 
 ![CLUTCH-LogAnalyzer Windows interface](docs/screenshots/CLUTCH-LogAnalyzer.webp)
+
+*Preview with CLUTCH logo added to the original screenshot; updated runtime capture pending.*
