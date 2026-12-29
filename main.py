@@ -1,11 +1,14 @@
 import argparse
 import json
+import io
 import re
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 LEVEL = re.compile(r'\b((?ai:CRITICAL|ERROR|WARN(?:ING)?|INFO|DEBUG))\b')
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:[0-5]\d)", re.ASCII)
@@ -27,9 +30,24 @@ def reject_json_constant(_: str) -> None:
     raise ValueError("nonstandard JSON constant")
 
 
-def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
+@contextmanager
+def open_input(path: Path | None, *, encoding: str, errors: str) -> Iterator[TextIO]:
+    if path is not None:
+        with Path(path).open(encoding=encoding, errors=errors) as stream:
+            yield stream
+    else:
+        # Apply the same decoding policy to redirected bytes and local files.
+        stream = io.TextIOWrapper(sys.stdin.buffer, encoding=encoding, errors=errors)
+        try:
+            yield stream
+        finally:
+            # stdin belongs to the caller, not this analysis.
+            stream.detach()
+
+
+def json_events(path: Path | None) -> Iterator[tuple[int, str, dict]]:
     # Keep undecodable bytes on their original line even if the stream reads ahead.
-    with Path(path).open(encoding="utf-8-sig", errors="surrogateescape") as stream:
+    with open_input(path, encoding="utf-8-sig", errors="surrogateescape") as stream:
         for line_number, line in enumerate(stream, start=1):
             if re.search(r"[\udc80-\udcff]", line):
                 raise ValueError(f"line {line_number}: invalid UTF-8")
@@ -50,17 +68,17 @@ def json_events(path: Path) -> Iterator[tuple[int, str, dict]]:
             yield line_number, level.upper().replace("WARNING", "WARN"), event
 
 
-def analyze_file(path: Path, input_format: str = "text") -> dict[str, int]:
+def analyze_file(path: Path | None, input_format: str = "text") -> dict[str, int]:
     if input_format == "jsonl":
         return dict(Counter(level for _, level, _ in json_events(path)))
     counts = Counter()
-    with Path(path).open(encoding="utf-8", errors="replace") as stream:
+    with open_input(path, encoding="utf-8", errors="replace") as stream:
         for line in stream:
             counts.update(analyze(line))
     return dict(counts)
 
 
-def hour_counts(path: Path, minimum: int, levels: set[str] | None = None) -> list[dict]:
+def hour_counts(path: Path | None, minimum: int, levels: set[str] | None = None) -> list[dict]:
     buckets: dict[str, Counter[str]] = defaultdict(Counter)
     for line_number, level, event in json_events(path):
         timestamp = event.get("timestamp")
@@ -91,7 +109,8 @@ def hour_counts(path: Path, minimum: int, levels: set[str] | None = None) -> lis
 
 def main():
     parser = argparse.ArgumentParser(description='Summarize local log severity markers.')
-    parser.add_argument('file', type=Path)
+    parser.add_argument('file', type=Path, nargs="?", help="Local log file")
+    parser.add_argument("--stdin", action="store_true", help="Read logs from standard input instead of a file")
     parser.add_argument('--min-count', type=int, default=1)
     parser.add_argument('--format', choices=('text', 'jsonl'), default='text',
                         help='Input format (default: text)')
@@ -100,6 +119,8 @@ def main():
                         choices=("DEBUG", "INFO", "WARN", "WARNING", "ERROR", "CRITICAL"),
                         help="Include this severity. Repeat to include multiple severities.")
     args = parser.parse_args()
+    if args.stdin == (args.file is not None):
+        parser.error("provide one file or --stdin, not both")
     if args.min_count < 1:
         parser.error('minimum count must be positive')
     if args.by_hour and args.format != "jsonl":

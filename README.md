@@ -20,6 +20,7 @@ For a quick overview, count entries by severity. If the file contains one JSON e
 python main.py sample.log
 python main.py events.jsonl --format jsonl --min-count 2
 python main.py events.jsonl --format jsonl --by-hour
+python main.py --stdin --format jsonl --by-hour < events.jsonl
 python main.py events.jsonl --format jsonl --by-hour --level ERROR --level CRITICAL
 ```
 
@@ -29,6 +30,10 @@ byte-order mark at the start of the file) and
 counts only its top-level `level` field. Supported levels are `DEBUG`, `INFO`,
 `WARN`, `WARNING`, `ERROR` and `CRITICAL`, with ASCII case-insensitive spelling. Objects with
 duplicate field names are rejected so a later value cannot silently replace one.
+
+Use `--stdin` instead of a file path to analyze a redirected stream or pipeline.
+Both text and JSON Lines modes use the same decoding and validation as files.
+The complete summary is emitted when the input ends.
 
 Malformed input exits with status 2 and produces no partial report. I/O errors
 exit with status 1. Run the tests with `python -m unittest -v`.
