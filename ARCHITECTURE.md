@@ -2,7 +2,7 @@
 
 ## Data flow
 
-`main.py` dispatches text marker counting or `json_events()` parsing. Text is streamed; JSONL requires a top-level allowed level. `hour_counts()` normalizes offset-aware timestamps to UTC and groups counts by hour.
+`main.py` dispatches text marker counting or `json_events()` parsing. Text is streamed; JSONL requires a top-level allowed level. `hour_counts()` and `day_counts()` share UTC timestamp normalization and group by hour or UTC calendar date.
 
 ## Runtime and trust boundaries
 

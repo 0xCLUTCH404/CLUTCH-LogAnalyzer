@@ -78,7 +78,7 @@ def analyze_file(path: Path | None, input_format: str = "text") -> dict[str, int
     return dict(counts)
 
 
-def hour_counts(path: Path | None, minimum: int, levels: set[str] | None = None) -> list[dict]:
+def _period_counts(path: Path | None, minimum: int, levels: set[str] | None, period: str) -> list[dict]:
     buckets: dict[str, Counter[str]] = defaultdict(Counter)
     for line_number, level, event in json_events(path):
         timestamp = event.get("timestamp")
@@ -98,14 +98,24 @@ def hour_counts(path: Path | None, minimum: int, levels: set[str] | None = None)
             raise ValueError(f"line {line_number}: invalid timestamp") from exc
         if levels and level not in levels:
             continue
-        hour = utc.replace(minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
-        buckets[hour][level] += 1
+        key = (utc.date().isoformat() if period == "day" else
+               utc.replace(minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z"))
+        buckets[key][level] += 1
     result = []
-    for hour, counts in sorted(buckets.items()):
+    for key, counts in sorted(buckets.items()):
         filtered = {level: count for level, count in sorted(counts.items()) if count >= minimum}
         if filtered:
-            result.append({"hour": hour, "counts": filtered})
+            result.append({period: key, "counts": filtered})
     return result
+
+
+def hour_counts(path: Path | None, minimum: int, levels: set[str] | None = None) -> list[dict]:
+    return _period_counts(path, minimum, levels, "hour")
+
+
+def day_counts(path: Path | None, minimum: int, levels: set[str] | None = None) -> list[dict]:
+    return _period_counts(path, minimum, levels, "day")
+
 
 def main():
     parser = argparse.ArgumentParser(description='Summarize local log severity markers.')
@@ -114,7 +124,9 @@ def main():
     parser.add_argument('--min-count', type=int, default=1)
     parser.add_argument('--format', choices=('text', 'jsonl'), default='text',
                         help='Input format (default: text)')
-    parser.add_argument("--by-hour", action="store_true", help="Group JSON Lines severity counts into UTC hours")
+    grouping = parser.add_mutually_exclusive_group()
+    grouping.add_argument("--by-hour", action="store_true", help="Group JSON Lines severity counts into UTC hours")
+    grouping.add_argument("--by-day", action="store_true", help="Group JSON Lines severity counts into UTC days")
     parser.add_argument("--level", action="append", type=str.upper,
                         choices=("DEBUG", "INFO", "WARN", "WARNING", "ERROR", "CRITICAL"),
                         help="Include this severity. Repeat to include multiple severities.")
@@ -125,10 +137,14 @@ def main():
         parser.error('minimum count must be positive')
     if args.by_hour and args.format != "jsonl":
         parser.error("--by-hour requires --format jsonl")
+    if args.by_day and args.format != "jsonl":
+        parser.error("--by-day requires --format jsonl")
     levels = {"WARN" if level == "WARNING" else level for level in args.level or []}
     try:
         if args.by_hour:
             report = {"hours": hour_counts(args.file, args.min_count, levels)}
+        elif args.by_day:
+            report = {"days": day_counts(args.file, args.min_count, levels)}
         else:
             counts = analyze_file(args.file, args.format)
             report = {key: value for key, value in counts.items()

@@ -20,6 +20,7 @@ For a quick overview, count entries by severity. If the file contains one JSON e
 python main.py sample.log
 python main.py events.jsonl --format jsonl --min-count 2
 python main.py events.jsonl --format jsonl --by-hour
+python main.py events.jsonl --format jsonl --by-day --level ERROR
 python main.py --stdin --format jsonl --by-hour < events.jsonl
 python main.py events.jsonl --format jsonl --by-hour --level ERROR --level CRITICAL
 ```
@@ -38,9 +39,12 @@ The complete summary is emitted when the input ends.
 Malformed input exits with status 2 and produces no partial report. I/O errors
 exit with status 1. Run the tests with `python -m unittest -v`.
 
-Hourly reports require a timezone-aware timestamp field such as
+Hourly and daily reports require a timezone-aware timestamp field such as
 2026-01-02T03:01:00Z or 2026-01-01T22:01:00-05:00. Hours are sorted in UTC.
-The minimum count applies to each severity independently within each hour.
+The minimum count applies to each severity independently within each bucket.
+Use `--by-day` for sorted UTC calendar dates, returning a `days` array with
+`day` (YYYY-MM-DD) and `counts` fields. Hourly and daily grouping are mutually
+exclusive and require JSON Lines input.
 
 — **CLUTCH0x**
 
