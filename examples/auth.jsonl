@@ -1,0 +1,3 @@
+{"timestamp": "2026-12-30T12:00:00Z", "level": "ERROR", "host": "lab-auth", "message": "authentication failed"}
+{"timestamp": "2026-12-30T12:01:00Z", "level": "ERROR", "host": "lab-auth", "message": "authentication failed"}
+{"timestamp": "2026-12-30T12:02:00Z", "level": "ERROR", "host": "lab-auth", "message": "authentication failed"}
