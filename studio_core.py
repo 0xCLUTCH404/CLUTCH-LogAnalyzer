@@ -114,6 +114,7 @@ class Workspace:
                     if count>MAX_EVENTS:
                         raise ValueError(f"Import exceeds {MAX_EVENTS:,} events; previous session retained")
                     conn.execute("INSERT INTO events(time,level,source,message,file,line) VALUES(?,?,?,?,?,?)",record)
+            conn.execute("CREATE INDEX event_time_id ON events(time,id)")
             conn.execute("CREATE INDEX event_level_time ON events(level,time)")
             conn.execute("CREATE INDEX event_source_time ON events(source,time)")
             fts=True
@@ -285,6 +286,44 @@ class Workspace:
                       metadata={"truncated": signals > len(rows), "grouping": group, "min_distinct_sources": distinct})
 
 
+def sequence_report(workspace, v):
+    """Match each B to the latest eligible strictly earlier A."""
+    from itertools import groupby
+    db = workspace.require()
+    first, second = (v[k].strip().casefold() for k in ("first", "second"))
+    window = int(v["minutes"])
+    group = v["group"]
+    if not first or not second or first == second or max(len(first),len(second)) > 120 or not 1 <= window <= 60 or group not in ("Same source","Different sources"):
+        raise ValueError("Provide two distinct phrases (1–120 chars), grouping, and a 1–60 minute interval")
+    recent, leaders, rows, matched = {}, [], [], 0
+    cursor = db.execute("SELECT id,time,source,message,file,line FROM events WHERE time<>'' ORDER BY time,id")
+    for time, events in groupby(cursor, key=lambda x:x["time"]):
+        now = datetime.fromisoformat(time)
+        pending = {}
+        for event in events:
+            src, msg = event["source"], event["message"].casefold()
+            if second in msg:
+                previous = recent.get(src) if group == "Same source" else next((x for x in leaders if x["source"] != src),None)
+                if previous is not None:
+                    delay = (now-datetime.fromisoformat(previous["time"])).total_seconds()
+                    if delay <= 60*window:
+                        matched += 1
+                        if len(rows) < MAX_RESULT:
+                            rows.append(dict(first_time=previous["time"],second_time=time,first_source=previous["source"],second_source=src,
+                                first_file=previous["file"],first_line=previous["line"],first_id=previous["id"],
+                                second_file=event["file"],second_line=event["line"],second_id=event["id"],delay_seconds=delay))
+            if first in msg:
+                pending[src] = event
+        # Same-timestamp events cannot form a sequence; retain at most two global distinct sources.
+        for src, event in pending.items():
+            recent[src] = event
+            leaders = sorted([x for x in leaders if x["source"] != src]+[event],key=lambda x:(x["time"],x["id"]),reverse=True)[:2]
+    columns=("first_time","second_time","first_source","second_source","first_file","first_line","first_id","second_file","second_line","second_id","delay_seconds")
+    return Report("Ordered event sequence correlation",columns,rows,{"Matched second events":matched,"Displayed":len(rows),"Window (min)":window},
+        notes=["Literal case-insensitive phrases. One latest eligible earlier event per matching second event; ties in timestamp are excluded. Event IDs are session-local; source labels are unverified. A sequence does not prove a shared actor. Raw messages are not exported."],
+        metadata={"matched":matched,"truncated":matched>len(rows),"grouping":group})
+
+
 def operations(_backend=None):
     w=Workspace()
-    return [Operation("Import event dataset","Index multiple local files in an isolated session (up to 64 MiB total / 200,000 events).",(Field("paths","Log files","files"),Field("format","Format","choice","JSONL",("JSONL","CSV","Windows JSON","Text / syslog"))),w.ingest),Operation("Search & explore","Search indexed messages, filter by severity, source and UTC time; inspect individual evidence rows.",(Field("query","Search phrase",optional=True),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","From ISO 8601",optional=True),Field("end","To ISO 8601",optional=True)),w.search),Operation("Correlate activity","Group related error and failed-authentication events into fixed UTC windows.",(Field("minutes","Window in minutes",default="5"),Field("threshold","Minimum events",default="3")),w.correlation),Operation("Timeline & trends","Review UTC event volume and errors across a selected interval.",(Field("minutes","Bucket (minutes)","choice","5",("1","5","15","60")),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","Start UTC",optional=True),Field("end","End UTC",optional=True)),w.timeline),Operation("Source pivots","Compare volume, errors, warnings and time bounds for every source.",(),w.source_summary),Operation("Rolling correlation","Detect threshold crossings across UTC bucket boundaries, per source or across observed sources.",(Field("rule","Signal rule","choice","Authentication failures",("Authentication failures","Error severity")),Field("group","Grouping","choice","Per source",("Per source","Across sources")),Field("threshold","Event threshold",default="3"),Field("minutes","Interval in minutes",default="5"),Field("distinct","Minimum distinct sources",default="1")),w.rolling_correlation)]
+    return [Operation("Import event dataset","Index multiple local files in an isolated session (up to 64 MiB total / 200,000 events).",(Field("paths","Log files","files"),Field("format","Format","choice","JSONL",("JSONL","CSV","Windows JSON","Text / syslog"))),w.ingest),Operation("Search & explore","Search indexed messages, filter by severity, source and UTC time; inspect individual evidence rows.",(Field("query","Search phrase",optional=True),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","From ISO 8601",optional=True),Field("end","To ISO 8601",optional=True)),w.search),Operation("Correlate activity","Group related error and failed-authentication events into fixed UTC windows.",(Field("minutes","Window in minutes",default="5"),Field("threshold","Minimum events",default="3")),w.correlation),Operation("Timeline & trends","Review UTC event volume and errors across a selected interval.",(Field("minutes","Bucket (minutes)","choice","5",("1","5","15","60")),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","Start UTC",optional=True),Field("end","End UTC",optional=True)),w.timeline),Operation("Source pivots","Compare volume, errors, warnings and time bounds for every source.",(),w.source_summary),Operation("Rolling correlation","Detect threshold crossings across UTC bucket boundaries, per source or across observed sources.",(Field("rule","Signal rule","choice","Authentication failures",("Authentication failures","Error severity")),Field("group","Grouping","choice","Per source",("Per source","Across sources")),Field("threshold","Event threshold",default="3"),Field("minutes","Interval in minutes",default="5"),Field("distinct","Minimum distinct sources",default="1")),w.rolling_correlation), Operation("Ordered event sequences","Correlate two literal event signals in strict UTC order, with evidence references.",(Field("first","First message phrase"),Field("second","Second message phrase"),Field("minutes","Maximum minutes",default="5"),Field("group","Grouping","choice","Same source",("Same source","Different sources"))),lambda v:sequence_report(w,v))]

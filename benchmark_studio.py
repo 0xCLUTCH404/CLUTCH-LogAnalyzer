@@ -7,7 +7,7 @@ import platform
 import sqlite3
 import tempfile
 from time import perf_counter
-from studio_core import MAX_EVENTS, Workspace
+from studio_core import MAX_EVENTS, Workspace, sequence_report
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -36,6 +36,7 @@ def main():
                       "platform": platform.platform(),
                       "ingest": measure(w.ingest, {"paths": [path], "format": "JSONL"}),
                       "fts5": w.fts, "search": measure(w.search, {"query": "authentication failed", "level": "ERROR"}),
+                      "sequence": measure(lambda v:sequence_report(w,v), {"first":"authentication failed","second":"synthetic service event","minutes":"5","group":"Different sources"}),
                       "timeline": measure(w.timeline, {"minutes": "60", "level": "All"}),
                       "rolling": measure(w.rolling_correlation, {"rule": "Authentication failures",
                           "group": "Across sources", "threshold": "3", "minutes": "5", "distinct": "2"})}
