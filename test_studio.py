@@ -26,3 +26,31 @@ class LogStudioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"logs.jsonl";p.write_text(('{{"level":"INFO","message":"record {}"}}\n').format(0)*10001)
             w=Workspace();r=w.ingest(dict(paths=[p],format="JSONL"));self.assertEqual(r.metrics['Indexed'],10001);self.assertEqual(len(r.rows),10001);w.db.close()
+
+    def test_timeline_pivots_and_cross_boundary_correlation(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"rolling.jsonl"
+            events=[
+                {"timestamp":"2026-12-30T12:04:59Z","source":"a","level":"ERROR","message":"authentication failed"},
+                {"timestamp":"2026-12-30T12:05:00Z","source":"b","level":"ERROR","message":"authentication failed"},
+                {"timestamp":"2026-12-30T12:05:01Z","source":"a","level":"ERROR","message":"authentication failed"},
+                {"timestamp":"2026-12-30T12:05:02Z","source":"a","level":"ERROR","message":"authentication failed"},
+                {"source":"a","level":"WARN","message":"undated"},
+            ]
+            p.write_text("\n".join(json.dumps(x) for x in events))
+            w=Workspace();w.ingest(dict(paths=[p],format="JSONL"))
+            t=w.timeline(dict(minutes="5",level="All"))
+            self.assertEqual(t.metrics["Dated events"],4)
+            self.assertEqual(t.metrics["Undated excluded"],1)
+            self.assertEqual([x["events"] for x in t.rows],[1,3])
+            pivots=w.source_summary({});self.assertEqual(pivots.rows[0]["events"],4)
+            fixed=w.correlation(dict(threshold="3",minutes="5"))
+            self.assertEqual(fixed.metrics["Signals"],0)
+            r=w.rolling_correlation(dict(rule="Authentication failures",group="Per source",threshold="3",minutes="5",distinct="1"))
+            self.assertEqual(r.metrics["Signals"],1)
+            self.assertEqual(r.rows[0]["trigger_source"],"a")
+            across=w.rolling_correlation(dict(rule="Authentication failures",group="Across sources",threshold="3",minutes="5",distinct="2"))
+            self.assertEqual(across.metrics["Signals"],1)
+            self.assertEqual(across.rows[0]["distinct_sources"],2)
+            self.assertEqual(across.rows[0]["trigger_time"],"2026-12-30T12:05:01.000000+00:00")
+            w.db.close()

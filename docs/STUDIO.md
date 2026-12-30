@@ -17,3 +17,15 @@ Use only permitted data and trusted local directories. The desktop preview requi
 ## Verification
 
 Run `python -m unittest discover -v` after installing the supported Python/Tk runtime.
+
+## Timeline, source pivots and rolling detections
+
+After importing events, use Timeline & trends to group all matching dated events into 1, 5, 15 or 60-minute UTC buckets. Filter by exact source, severity and UTC range. The Source pivots view lists event and error counts, error percentages and observed time bounds; use the exact source in Search & explore to inspect individual evidence.
+
+Use Rolling correlation to find a threshold crossing even if events straddle a fixed bucket boundary. Select authentication-failure phrases or error severity; select per-source grouping or cross-source temporal clustering. The distinct-source threshold must be one for per-source grouping. An active signal is suppressed until counts fall below the configured threshold; these are triage signals, **not attribution or proof of compromise**. The first fixed-window correlation remains available.
+
+### Reproduce the scale check
+
+`python benchmark_studio.py --events 200000` generates synthetic JSONL in a temporary directory, indexes it locally, measures phrase search, timeline and rolling correlation, prints JSON and removes the temporary input. It never uses network or production data.
+
+One local Linux execution (Python 3.12.16, SQLite 3.55.0, FTS5 enabled) used 200,000 synthetic events / 22,140,000 bytes: index + initial result 2.201 s; search 0.028 s (10,000 matches); timeline 0.375 s (56 buckets); rolling detection 0.325 s. These are one-run development measurements, not guaranteed performance, capacity beyond 200,000 events, or a production benchmark. The result view caps at 20,000 matching rows; counts and correlation use the entire current index.
