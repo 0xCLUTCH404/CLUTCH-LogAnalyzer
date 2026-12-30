@@ -1,8 +1,5 @@
 name: Published Windows preview validation
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/validate-desktop-preview.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,10 +8,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     env:
-      RELEASE_TAG: desktop-preview-2026-12-27
+      RELEASE_TAG: desktop-preview-2026-12-30
       EXE_NAME: CLUTCH-LogAnalyzer.exe
       EXPECTED_TITLE: CLUTCH-LogAnalyzer
-      EXPECTED_SHA256: cfd6ed41ea2bf22cda5bab0a23360be7cdc65af0f5728975b2bfbed211507ac5
+      EXPECTED_SHA256: 03ab731b9c71ee7d769682e29282fe7b1ad4293c9f65672fb1fa61076385f3dd
     steps:
       - name: Download exact preview and verify checksum
         shell: pwsh
