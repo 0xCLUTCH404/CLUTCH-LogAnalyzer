@@ -69,3 +69,7 @@ exclusive and require JSON Lines input.
 ![CLUTCH-LogAnalyzer Windows interface](docs/screenshots/CLUTCH-LogAnalyzer.webp)
 
 *Preview with CLUTCH logo added to the original screenshot; updated runtime capture pending.*
+
+### Advanced Studio workflow
+
+Use **Ordered event sequences** after importing logs. Enter two distinct literal phrases, maximum interval and same/different source grouping. A result links the latest strictly earlier first event to each matching second event, including source, file, line and session ID. Equal timestamps and expired pairs are excluded; results cap at 20,000 with a full match count. No raw messages in this export.
