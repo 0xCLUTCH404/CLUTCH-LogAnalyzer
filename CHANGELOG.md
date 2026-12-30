@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — Studio development preview
+
+- Import multiple JSONL, CSV, Windows-event JSON or text/syslog files; inspect severity, source and UTC timelines; search phrases and apply filters; correlate repeated authentication failures and error bursts in fixed UTC windows.
+- Added regression checks and an operator guide.
+
 ## Unreleased
 
 - Add UTC daily grouping for JSON Lines, including stdin and severity filters.
