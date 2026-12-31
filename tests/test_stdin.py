@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).with_name("main.py")
+SCRIPT = (Path(__file__).resolve().parents[1] / "src" / "main.py")
 
 
 class StdinTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class StdinTests(unittest.TestCase):
                 self.assertEqual(result.stdout, b"")
 
     def test_requires_exactly_one_input(self):
-        for args in ((), ("sample.log", "--stdin")):
+        for args in ((), ("examples/sample.log", "--stdin")):
             result = self.run_cli(b"INFO\n", *args)
             self.assertEqual(result.returncode, 2)
             self.assertIn(b"one file or --stdin", result.stderr)

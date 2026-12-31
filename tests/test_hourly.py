@@ -25,7 +25,7 @@ class HourlyTests(unittest.TestCase):
                 {"hour": "2026-01-02T03:00:00Z", "counts": {"ERROR": 2}},
             ])
             result = subprocess.run(
-                [sys.executable, str(Path(__file__).with_name("main.py")), str(path),
+                [sys.executable, str((Path(__file__).resolve().parents[1] / "src" / "main.py")), str(path),
                  "--format", "jsonl", "--by-hour", "--level", "warning", "--level", "critical"],
                 capture_output=True, text=True, check=True,
             )
@@ -34,7 +34,7 @@ class HourlyTests(unittest.TestCase):
             ]})
 
     def test_invalid_timestamps_report_line_number_without_partial_output(self) -> None:
-        script = Path(__file__).with_name("main.py")
+        script = (Path(__file__).resolve().parents[1] / "src" / "main.py")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "events.jsonl"
             for timestamp in (None, "2026-01-02T03:00:00", "2026-01-02T03:00:00+04:99", "2026-02-31T03:00:00Z"):

@@ -11,13 +11,13 @@
 Import the two files in examples/ using JSONL, then search for authentication failed; run correlation with threshold 3 and window 5 minutes.
 
 See [Studio operator guide](docs/STUDIO.md) for workflow, limitations and verification. This is an experimental local workspace, not a production security product.
-For development, launch the current Studio workspace with `python desktop.py`. The command-line interface remains supported.
+For development, launch the current Studio workspace with `python src/desktop.py`. The command-line interface remains supported.
 
 ## Windows desktop
 
-For development from source, download and extract the repository, then double-click `Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
+For development from source, download and extract the repository, then double-click `scripts/Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python src/desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
 
-To build locally, run `Build-Windows.cmd` (installs PyInstaller 6.14.2 and creates `dist/CLUTCH-LogAnalyzer.exe`). The Windows Actions workflow builds and validates developer artifacts. Use the published executable above for normal installation. Review reports before sharing.
+To build locally, run `scripts/Build-Windows.cmd` (installs PyInstaller 6.14.2 and creates `dist/CLUTCH-LogAnalyzer.exe`). The Windows Actions workflow builds and validates developer artifacts. Use the published executable above for normal installation. Review reports before sharing.
 
 ### 🇬🇧 English · When did the errors appear?
 
@@ -30,12 +30,12 @@ For a quick overview, count entries by severity. If the file contains one JSON e
 
 ## Usage
 ```sh
-python main.py sample.log
-python main.py events.jsonl --format jsonl --min-count 2
-python main.py events.jsonl --format jsonl --by-hour
-python main.py events.jsonl --format jsonl --by-day --level ERROR
-python main.py --stdin --format jsonl --by-hour < events.jsonl
-python main.py events.jsonl --format jsonl --by-hour --level ERROR --level CRITICAL
+python src/main.py examples/sample.log
+python src/main.py events.jsonl --format jsonl --min-count 2
+python src/main.py events.jsonl --format jsonl --by-hour
+python src/main.py events.jsonl --format jsonl --by-day --level ERROR
+python src/main.py --stdin --format jsonl --by-hour < events.jsonl
+python src/main.py events.jsonl --format jsonl --by-hour --level ERROR --level CRITICAL
 ```
 
 Python 3.10 or later. The default text mode counts severity markers anywhere
@@ -63,7 +63,7 @@ exclusive and require JSON Lines input.
 
 ## Documentation and contributing
 
-- [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 - [CI runs](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/actions)
 

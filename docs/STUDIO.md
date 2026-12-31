@@ -26,6 +26,6 @@ Use Rolling correlation to find a threshold crossing even if events straddle a f
 
 ### Reproduce the scale check
 
-`python benchmark_studio.py --events 200000` generates synthetic JSONL in a temporary directory, indexes it locally, measures phrase search, timeline and rolling correlation, prints JSON and removes the temporary input. It never uses network or production data.
+`python scripts/benchmark_studio.py --events 200000` generates synthetic JSONL in a temporary directory, indexes it locally, measures phrase search, timeline and rolling correlation, prints JSON and removes the temporary input. It never uses network or production data.
 
 One local Linux execution (Python 3.12.16, SQLite 3.55.0, FTS5 enabled) used 200,000 synthetic events / 22,140,000 bytes: index + initial result 2.201 s; search 0.028 s (10,000 matches); timeline 0.375 s (56 buckets); rolling detection 0.325 s. These are one-run development measurements, not guaranteed performance, capacity beyond 200,000 events, or a production benchmark. The result view caps at 20,000 matching rows; counts and correlation use the entire current index.

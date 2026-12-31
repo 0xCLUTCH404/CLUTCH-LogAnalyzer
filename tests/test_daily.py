@@ -7,7 +7,7 @@ from pathlib import Path
 
 from main import day_counts
 
-SCRIPT = Path(__file__).with_name("main.py")
+SCRIPT = (Path(__file__).resolve().parents[1] / "src" / "main.py")
 
 class DailyTests(unittest.TestCase):
     def test_groups_by_utc_day_across_offsets_and_sorts(self) -> None:
