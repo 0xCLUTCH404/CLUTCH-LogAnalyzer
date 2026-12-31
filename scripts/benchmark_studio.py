@@ -7,6 +7,9 @@ import platform
 import sqlite3
 import tempfile
 from time import perf_counter
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from studio_core import MAX_EVENTS, Workspace, sequence_report
 
 def main():

@@ -36,7 +36,7 @@ class JsonLinesTests(unittest.TestCase):
                 analyze_file(log, "jsonl")
 
     def test_invalid_records_fail_without_partial_output(self) -> None:
-        script = Path(__file__).with_name("main.py")
+        script = (Path(__file__).resolve().parents[1] / "src" / "main.py")
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "events.jsonl"
             for record in ('{"level":', '[]', '{"message":"ERROR"}', '{"level":"trace"}',
@@ -79,7 +79,7 @@ class JsonLinesTests(unittest.TestCase):
                         analyze_file(log, "jsonl")
 
     def test_cli_applies_minimum_to_json_lines(self) -> None:
-        script = Path(__file__).with_name("main.py")
+        script = (Path(__file__).resolve().parents[1] / "src" / "main.py")
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "events.jsonl"
             log.write_text(
