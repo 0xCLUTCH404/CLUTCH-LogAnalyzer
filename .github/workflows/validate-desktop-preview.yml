@@ -8,10 +8,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 8
     env:
-      RELEASE_TAG: desktop-preview-2026-12-30
+      RELEASE_TAG: desktop-preview-2027-01-01
       EXE_NAME: CLUTCH-LogAnalyzer.exe
       EXPECTED_TITLE: CLUTCH-LogAnalyzer
-      EXPECTED_SHA256: 03ab731b9c71ee7d769682e29282fe7b1ad4293c9f65672fb1fa61076385f3dd
+      EXPECTED_SHA256: f4a5b105bfbfcb6b8de6126684df69f3db03c2237d965ce641f13a3a80a1fa49
     steps:
       - name: Download exact preview and verify checksum
         shell: pwsh
