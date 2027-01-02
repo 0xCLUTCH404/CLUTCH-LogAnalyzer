@@ -8,6 +8,8 @@
 
 **Indexed event analysis.** Import multiple JSONL, CSV, Windows-event JSON or text/syslog files; inspect severity, source and UTC timelines; search phrases and apply filters; correlate repeated authentication failures and error bursts in fixed UTC windows.
 
+Use **Import provenance** to inspect and export a session-local evidence manifest: unique input labels, SHA-256 of exact imported bytes, size, event count and identical-content indicators. File paths and raw messages are excluded from this manifest; repeated content is flagged rather than removed. CSV evidence references the physical starting line, even for quoted multiline records.
+
 Import the two files in examples/ using JSONL, then search for authentication failed; run correlation with threshold 3 and window 5 minutes.
 
 See [Studio operator guide](docs/STUDIO.md) for workflow, limitations and verification. This is an experimental local workspace, not a production security product.

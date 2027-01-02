@@ -1,6 +1,8 @@
 """Native workspace interaction smoke test; requires a display."""
 import tkinter as tk
+import tempfile
 import unittest
+from pathlib import Path
 import desktop
 from studio_common import Report
 from studio_core import operations
@@ -30,5 +32,18 @@ class StudioUITests(unittest.TestCase):
             self.assertEqual(len(app.table.get_children()), 1)
             self.assertTrue(app.json_button.instate(["!disabled"]))
             self.assertTrue(app.html_button.instate(["!disabled"]))
+            with tempfile.TemporaryDirectory() as d:
+                path=Path(d)/"event.jsonl"
+                path.write_bytes(b'{"level":"INFO","message":"synthetic"}\n')
+                ops[0].run({"paths":[path],"format":"JSONL"})
+                index=next(i for i,op in enumerate(ops) if op.name=="Import provenance")
+                app.select(index)
+                manifest=ops[index].run({})
+                app.show_report(manifest);app.query.set("");root.update()
+                self.assertEqual(len(app.table.get_children()),1)
+                self.assertEqual(manifest.rows[0]["file"],"[01] event.jsonl")
+                self.assertIn("sha256",app.table.cget("columns"))
+                self.assertTrue(app.json_button.instate(["!disabled"]))
+                ops[index].run.__self__.db.close()
         finally:
             root.destroy()

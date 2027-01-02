@@ -1,8 +1,9 @@
 import json
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
-from studio_core import Workspace, records
+from studio_core import Workspace, records, timestamp
 
 class LogStudioTests(unittest.TestCase):
     def test_cross_import_filter_correlation_and_atomic_failure(self):
@@ -22,6 +23,42 @@ class LogStudioTests(unittest.TestCase):
         x=list(records("a.csv","CSV",b"timestamp,level,source,message\n2026-12-30T12:00:00Z,INFO,h,ready\n"));self.assertEqual(x[0][1:4],("INFO","h","ready"))
         x=list(records("w.json","Windows JSON",b'[{"Level":2,"TimeCreated":"2026-12-30T12:00:00Z","MachineName":"h","Message":"error"}]'));self.assertEqual(x[0][1],"ERROR")
         x=list(records("s.log","Text / syslog",b"<34>1 2026-12-30T12:00:00Z gateway app - - error\n"));self.assertEqual(x[0][1:3],("CRITICAL","gateway"))
+
+    def test_csv_uses_physical_start_line_and_rejects_bad_record(self):
+        raw=b'level,message\r\nINFO,"first\r\nsecond"\r\n\r\nWARN,last\r\n'
+        result=list(records('same.csv','CSV',raw))
+        self.assertEqual([(r[3],r[5]) for r in result],[('first\r\nsecond',2),('last',5)])
+        with self.assertRaisesRegex(ValueError,'line 5'):
+            list(records('same.csv','CSV',raw.replace(b'WARN,last',b'WARN,last,extra')))
+        for value in (0,False,[],{}):
+            with self.assertRaises(ValueError):timestamp(value)
+        self.assertEqual(timestamp(None),'')
+
+    def test_import_provenance_disambiguates_files_and_keeps_previous_session(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); a=root/'a';b=root/'b';c=root/'c'
+            for folder in (a,b,c):folder.mkdir()
+            p,q,r=(folder/'events.jsonl' for folder in (a,b,c))
+            data=b'{"level":"INFO","message":"private fixture"}\r\n'
+            p.write_bytes(data);q.write_bytes(data);r.write_bytes(b'{"level":"WARN","message":"different"}\n')
+            w=Workspace()
+            try:
+                imported=w.ingest(dict(paths=[p,q,r],format='JSONL'))
+                result=w.import_provenance({})
+                self.assertEqual(result.metrics,{'Files':3,'Bytes':2*len(data)+r.stat().st_size,'Events':3,'Identical-content groups':1})
+                self.assertEqual([x['file'] for x in result.rows],['[01] events.jsonl','[02] events.jsonl','[03] events.jsonl'])
+                self.assertEqual([x['identical_content'] for x in result.rows],[True,True,False])
+                self.assertEqual(result.rows[0]['sha256'],hashlib.sha256(data).hexdigest())
+                self.assertEqual({x['file'] for x in imported.rows},{x['file'] for x in result.rows})
+                self.assertEqual(len({x['source'] for x in imported.rows}),3)
+                self.assertNotIn(str(root),json.dumps(result.as_dict()))
+                self.assertNotIn('private fixture',json.dumps(result.as_dict()))
+                r.write_bytes(b'{"timestamp":false}')
+                with self.assertRaises(ValueError):w.ingest(dict(paths=[r],format='JSONL'))
+                self.assertEqual(w.import_provenance({}).rows,result.rows)
+                self.assertEqual(w.total,3)
+            finally:
+                if w.db:w.db.close()
     def test_scale_and_limits(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"logs.jsonl";p.write_text(('{{"level":"INFO","message":"record {}"}}\n').format(0)*10001)
