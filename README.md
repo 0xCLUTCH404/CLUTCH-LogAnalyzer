@@ -1,8 +1,8 @@
 # CLUTCH-LogAnalyzer
 
-## Current release — 1 January 2027 · Studio preview
+## Windows desktop releases
 
-**Windows x64 (desktop and laptop):** [Download CLUTCH-LogAnalyzer.exe](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/releases/download/desktop-preview-2027-01-01/CLUTCH-LogAnalyzer.exe) · [SHA256SUMS.txt](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/releases/download/desktop-preview-2027-01-01/SHA256SUMS.txt) · [Release details](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/releases/tag/desktop-preview-2027-01-01). Verify the checksum before running. The portable executable is unsigned; source files are for developers.
+**Windows x64 (desktop and laptop):** [Open the verified preview page](https://github.com/0xCLUTCH404/CLUTCH-LogAnalyzer/releases). Download `CLUTCH-LogAnalyzer.exe` and `SHA256SUMS.txt` from the same release. Verify the checksum before running. The portable executable is unsigned; source files are for developers.
 
 ## CLUTCH Studio — development preview
 
