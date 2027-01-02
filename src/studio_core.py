@@ -1,5 +1,6 @@
 """Indexed, session-local event investigation; no agent or network collection."""
 import csv
+import hashlib
 import io
 import re
 import sqlite3
@@ -18,7 +19,7 @@ COLS = ("time", "level", "source", "message", "file", "line")
 
 
 def timestamp(value):
-    if not value:
+    if value is None or value == "":
         return ""
     if not isinstance(value, str):
         raise ValueError("Timestamp must be ISO 8601 text")
@@ -40,7 +41,7 @@ def event(obj, filename, line):
     level = str(rawlevel).upper().replace("WARNING", "WARN")
     if level not in LEVELS:
         level = "UNKNOWN"
-    source = obj.get("source", obj.get("host", obj.get("MachineName", filename)))
+    source = obj.get("source", obj.get("host", obj.get("MachineName", filename[:250])))
     msg = obj.get("message", obj.get("Message", ""))
     if not isinstance(source,str) or not isinstance(msg,str) or len(source)>250 or len(msg)>8192:
         raise ValueError(f"Record {line}: invalid or oversized source/message")
@@ -48,18 +49,31 @@ def event(obj, filename, line):
     return (timestamp(obj.get("timestamp",obj.get("TimeCreated",""))),level,source,msg,filename,line)
 
 
-def records(path, fmt, data):
-    name = Path(path).name
+def records(path, fmt, data, file_label=None):
+    name = Path(path).name if file_label is None else file_label
     raw = data.decode("utf-8-sig", errors="strict")
     if fmt == "CSV":
-        reader = csv.DictReader(io.StringIO(raw, newline=""), strict=True)
-        fields = reader.fieldnames or []
+        reader = csv.reader(io.StringIO(raw, newline=""), strict=True)
+        try:
+            fields = next(reader, [])
+        except csv.Error as exc:
+            raise ValueError("Invalid CSV header") from exc
         if len(fields)!=len(set(fields)) or not {"message","level"} <= set(fields):
             raise ValueError("CSV requires distinct message and level columns")
-        for i,obj in enumerate(reader,2):
-            if None in obj or any(v is None for v in obj.values()):
-                raise ValueError(f"CSV record {i}: inconsistent fields")
-            yield event(obj,name,i)
+        while True:
+            # csv.reader.line_num counts physical lines, including quoted multiline fields.
+            start = reader.line_num + 1
+            try:
+                values = next(reader)
+            except StopIteration:
+                break
+            except csv.Error as exc:
+                raise ValueError(f"CSV line {start}: malformed record") from exc
+            if not values:
+                continue
+            if len(values) != len(fields):
+                raise ValueError(f"CSV line {start}: inconsistent fields")
+            yield event(dict(zip(fields, values)), name, start)
     elif fmt == "Windows JSON":
         events = strict_json(raw)
         if not isinstance(events,list):
@@ -82,7 +96,7 @@ def records(path, fmt, data):
             # RFC 5424 PRI severity and hostname, if present.
             syslog=re.match(r"^<(\d{1,3})>1 (\S+) (\S+) ",line)
             level = grade.group(1) if grade else "UNKNOWN"
-            source = name
+            source = name[:250]
             if syslog and 0<=int(syslog.group(1))<=191:
                 level=["CRITICAL","CRITICAL","CRITICAL","ERROR","WARN","INFO","INFO","DEBUG"][int(syslog.group(1))%8]
                 source=syslog.group(3)
@@ -96,6 +110,7 @@ class Workspace:
         self.db = None
         self.fts = False
         self.total = 0
+        self.inputs = []
 
     def ingest(self, v):
         paths=v["paths"]
@@ -104,16 +119,21 @@ class Workspace:
         conn=sqlite3.connect(":memory:",check_same_thread=False)
         conn.row_factory=sqlite3.Row
         count=total_bytes=0
+        inputs=[]
         try:
             conn.execute("CREATE TABLE events(id INTEGER PRIMARY KEY,time TEXT,level TEXT,source TEXT,message TEXT,file TEXT,line INTEGER)")
-            for path in paths:
+            for index,path in enumerate(paths,1):
                 data=read_local(path,MAX_BYTES-total_bytes)
                 total_bytes+=len(data)
-                for record in records(path,v["format"],data):
+                label=f"[{index:02d}] {Path(path).name}"
+                digest=hashlib.sha256(data).hexdigest()
+                before=count
+                for record in records(path,v["format"],data,file_label=label):
                     count+=1
                     if count>MAX_EVENTS:
                         raise ValueError(f"Import exceeds {MAX_EVENTS:,} events; previous session retained")
                     conn.execute("INSERT INTO events(time,level,source,message,file,line) VALUES(?,?,?,?,?,?)",record)
+                inputs.append(dict(file=label,sha256=digest,bytes=len(data),events=count-before,format=v["format"]))
             conn.execute("CREATE INDEX event_time_id ON events(time,id)")
             conn.execute("CREATE INDEX event_level_time ON events(level,time)")
             conn.execute("CREATE INDEX event_source_time ON events(source,time)")
@@ -128,13 +148,24 @@ class Workspace:
             conn.close()
             raise
         if self.db: self.db.close()
-        self.db,self.fts,self.total=conn,fts,count
+        self.db,self.fts,self.total,self.inputs=conn,fts,count,inputs
         return self.search({"query":"","level":"All","source":"","start":"","end":""})
 
     def require(self):
         if self.db is None:
             raise ValueError("Import an event dataset first")
         return self.db
+
+    def import_provenance(self, _v):
+        self.require()
+        digests=Counter(item["sha256"] for item in self.inputs)
+        rows=[dict(item,identical_content=digests[item["sha256"]]>1) for item in self.inputs]
+        return Report("Imported evidence provenance",("file","sha256","bytes","events","format","identical_content"),rows,
+            {"Files":len(rows),"Bytes":sum(r["bytes"] for r in rows),"Events":self.total,
+             "Identical-content groups":sum(n>1 for n in digests.values())},
+            notes=["SHA-256 covers the exact bytes read during successful import, not a later file revision. Labels are session-local input ordinals plus basenames; absolute paths and raw messages are excluded. Identical content is flagged, not deduplicated; repeated snapshots may inflate counts. Preserve originals independently. File hashes are not proof of authenticity.",
+                   "For CSV, line references identify the first physical line of each record. Windows JSON uses one-based array positions; JSONL and text use line numbers. Export this manifest separately to associate evidence labels with hashes."],
+            metadata={"provenance_version":"log-import/v1","session_local":True})
 
     def search(self,v):
         db=self.require()
@@ -161,7 +192,7 @@ class Workspace:
         counts=dict(db.execute("SELECT level,count(*) FROM events"+where+" GROUP BY level",params).fetchall())
         matched=sum(counts.values())
         rows=[dict(r) for r in db.execute("SELECT time,level,source,message,file,line FROM events"+where+" ORDER BY time DESC,id DESC LIMIT ?",[*params,MAX_RESULT])]
-        return Report("Event search",COLS,rows,{"Indexed":self.total,"Matched":matched,"Displayed":len(rows),"Errors":counts.get("ERROR",0)+counts.get("CRITICAL",0)},counts,["Session-only index; source data is not uploaded or persisted. Export holds displayed rows only; messages may contain sensitive information.","FTS5 phrase search" if self.fts else "Literal substring fallback","Result cap: 20,000 matching rows; narrow filters for larger results."],metadata={"matched":matched,"truncated":matched>len(rows)})
+        return Report("Event search",COLS,rows,{"Indexed":self.total,"Matched":matched,"Displayed":len(rows),"Errors":counts.get("ERROR",0)+counts.get("CRITICAL",0)},counts,["Session-only index; source data is not uploaded or persisted. Export holds displayed rows only; messages may contain sensitive information. File labels refer to Import provenance; an unspecified source uses its file label instead of an authenticated asset identity.","FTS5 phrase search" if self.fts else "Literal substring fallback","Result cap: 20,000 matching rows; narrow filters for larger results."],metadata={"matched":matched,"truncated":matched>len(rows)})
 
     def correlation(self,v):
         db=self.require(); threshold=int(v["threshold"]); window=int(v["minutes"])
@@ -326,4 +357,4 @@ def sequence_report(workspace, v):
 
 def operations(_backend=None):
     w=Workspace()
-    return [Operation("Import event dataset","Index multiple local files in an isolated session (up to 64 MiB total / 200,000 events).",(Field("paths","Log files","files"),Field("format","Format","choice","JSONL",("JSONL","CSV","Windows JSON","Text / syslog"))),w.ingest),Operation("Search & explore","Search indexed messages, filter by severity, source and UTC time; inspect individual evidence rows.",(Field("query","Search phrase",optional=True),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","From ISO 8601",optional=True),Field("end","To ISO 8601",optional=True)),w.search),Operation("Correlate activity","Group related error and failed-authentication events into fixed UTC windows.",(Field("minutes","Window in minutes",default="5"),Field("threshold","Minimum events",default="3")),w.correlation),Operation("Timeline & trends","Review UTC event volume and errors across a selected interval.",(Field("minutes","Bucket (minutes)","choice","5",("1","5","15","60")),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","Start UTC",optional=True),Field("end","End UTC",optional=True)),w.timeline),Operation("Source pivots","Compare volume, errors, warnings and time bounds for every source.",(),w.source_summary),Operation("Rolling correlation","Detect threshold crossings across UTC bucket boundaries, per source or across observed sources.",(Field("rule","Signal rule","choice","Authentication failures",("Authentication failures","Error severity")),Field("group","Grouping","choice","Per source",("Per source","Across sources")),Field("threshold","Event threshold",default="3"),Field("minutes","Interval in minutes",default="5"),Field("distinct","Minimum distinct sources",default="1")),w.rolling_correlation), Operation("Ordered event sequences","Correlate two literal event signals in strict UTC order, with evidence references.",(Field("first","First message phrase"),Field("second","Second message phrase"),Field("minutes","Maximum minutes",default="5"),Field("group","Grouping","choice","Same source",("Same source","Different sources"))),lambda v:sequence_report(w,v))]
+    return [Operation("Import event dataset","Index multiple local files in an isolated session (up to 64 MiB total / 200,000 events).",(Field("paths","Log files","files"),Field("format","Format","choice","JSONL",("JSONL","CSV","Windows JSON","Text / syslog"))),w.ingest),Operation("Search & explore","Search indexed messages, filter by severity, source and UTC time; inspect individual evidence rows.",(Field("query","Search phrase",optional=True),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","From ISO 8601",optional=True),Field("end","To ISO 8601",optional=True)),w.search),Operation("Correlate activity","Group related error and failed-authentication events into fixed UTC windows.",(Field("minutes","Window in minutes",default="5"),Field("threshold","Minimum events",default="3")),w.correlation),Operation("Timeline & trends","Review UTC event volume and errors across a selected interval.",(Field("minutes","Bucket (minutes)","choice","5",("1","5","15","60")),Field("level","Severity","choice","All",("All","DEBUG","INFO","WARN","ERROR","CRITICAL","UNKNOWN")),Field("source","Exact source",optional=True),Field("start","Start UTC",optional=True),Field("end","End UTC",optional=True)),w.timeline),Operation("Source pivots","Compare volume, errors, warnings and time bounds for every source.",(),w.source_summary),Operation("Rolling correlation","Detect threshold crossings across UTC bucket boundaries, per source or across observed sources.",(Field("rule","Signal rule","choice","Authentication failures",("Authentication failures","Error severity")),Field("group","Grouping","choice","Per source",("Per source","Across sources")),Field("threshold","Event threshold",default="3"),Field("minutes","Interval in minutes",default="5"),Field("distinct","Minimum distinct sources",default="1")),w.rolling_correlation), Operation("Ordered event sequences","Correlate two literal event signals in strict UTC order, with evidence references.",(Field("first","First message phrase"),Field("second","Second message phrase"),Field("minutes","Maximum minutes",default="5"),Field("group","Grouping","choice","Same source",("Same source","Different sources"))),lambda v:sequence_report(w,v)), Operation("Import provenance","Review input labels, SHA-256 fingerprints, event counts and repeated content.",(),w.import_provenance)]

@@ -6,6 +6,12 @@ Import multiple JSONL, CSV, Windows-event JSON or text/syslog files; inspect sev
 
 Import the two files in examples/ using JSONL, then search for authentication failed; run correlation with threshold 3 and window 5 minutes.
 
+### Import provenance and evidence references
+
+After a successful import, open **Import provenance** and export its manifest separately from analysis results. Each input receives an ordinal and basename (for example `[01] events.jsonl` and `[02] events.jsonl`), so different files with identical names remain distinguishable. SHA-256 covers the exact bytes that were read, including any BOM and original line endings. The manifest includes byte and event counts and flags inputs with identical content; it neither deduplicates events nor proves that the logs are authentic. The ordinary event count includes repeated inputs. No absolute input path or raw message is exported in this manifest.
+
+When a source is absent, its file label is used instead of guessing an asset identity. File references are local to the current successful import. JSONL and text use one-based line numbers, CSV uses the physical starting line of each record (including quoted multiline fields), and Windows JSON uses one-based array positions. A failed import retains both the previous event index and its provenance manifest. Preserve the original files independently for evidence handling.
+
 The analysis workspace runs in a worker thread. Search or sort the result table, navigate its pages, select an evidence row and review the chart/graph and explanatory notes. JSON exports use the versioned clutch-report/v1 schema; CSV exports contain result rows. The printable HTML report includes metrics, explanatory notes, metadata and up to 2,000 available evidence rows and relationships; the limits are shown explicitly. Open the HTML locally in a browser and use Print to save PDF. The presentation contains no scripts or external resources; sensitive text remains sensitive. Export destinations must not exist. Review outputs before sharing.
 
 ## Boundaries
